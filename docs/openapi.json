@@ -1,0 +1,5467 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "BazarSlot API",
+    "version": "1.0.0",
+    "description": "REST API BazarSlot untuk pengelolaan event bazar, lapak, pendaftaran Tenant,\npembayaran QRIS, produk, dokumen surat izin, dashboard, dan laporan.\n\nDibangun dengan Node.js, Express.js, PostgreSQL, Sequelize, JWT, dan bcrypt.\n\n### Autentikasi\n1. Panggil `POST /auth/login` (akun demo: `admin@bazarslot.id` / `Admin#12345`, `tenant@bazarslot.id` / `Tenant#12345`).\n2. Salin `access_token`, klik **Authorize** di Swagger UI, lalu tempelkan token tersebut.\n3. Access Token berlaku sampai logout (tanpa klaim `exp`); gunakan `POST /auth/refresh` untuk memperbarui.\n\n### Format Respons\n- Sukses: `{ \"success\": true, \"message\": \"...\", \"data\": ... }`\n- Daftar: `{ \"success\": true, \"message\": \"...\", \"data\": [...], \"meta\": { \"page\", \"limit\", \"total\", \"total_pages\" } }`\n- Gagal: `{ \"success\": false, \"message\": \"...\", \"errors\"?: { \"field\": \"pesan\" } }`\n\n### Catatan Multipart & Method Override\nEndpoint bertanda multipart menerima `multipart/form-data`. Aplikasi Android dapat mengirim `POST`\ndengan field `_method=PUT` atau header `X-HTTP-Method-Override: PUT` untuk mengubah data."
+  },
+  "servers": [
+    {
+      "url": "/v1",
+      "description": "Server API versi 1 (relatif terhadap host yang menjalankan aplikasi)."
+    },
+    {
+      "url": "http://localhost:3000/v1",
+      "description": "Server pengembangan lokal."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Status layanan."
+    },
+    {
+      "name": "Auth",
+      "description": "Registrasi, login, refresh, logout, profil."
+    },
+    {
+      "name": "Users",
+      "description": "Manajemen pengguna (Admin)."
+    },
+    {
+      "name": "Events",
+      "description": "Event bazar."
+    },
+    {
+      "name": "Lapak",
+      "description": "Lapak pada event."
+    },
+    {
+      "name": "Pendaftaran",
+      "description": "Pendaftaran Tenant dan verifikasinya."
+    },
+    {
+      "name": "Pembayaran",
+      "description": "Tagihan, bukti bayar, QRIS, verifikasi."
+    },
+    {
+      "name": "QRIS",
+      "description": "Gambar QRIS aktif."
+    },
+    {
+      "name": "Produk",
+      "description": "Produk Tenant."
+    },
+    {
+      "name": "Dokumen",
+      "description": "Bukti pembayaran & surat izin berjualan (PDF)."
+    },
+    {
+      "name": "Dashboard",
+      "description": "Ringkasan dashboard."
+    },
+    {
+      "name": "Laporan",
+      "description": "Laporan pendaftaran (JSON/PDF)."
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Cek status API dan koneksi database",
+        "description": "Mengembalikan status layanan. Properti database bernilai \"ok\" atau \"gagal\" tanpa menggagalkan permintaan.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "BazarSlot API berjalan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/HealthInfo"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Registrasi akun Tenant baru",
+        "description": "Membuat akun dengan role TENANT. Email disimpan dalam huruf kecil dan harus unik.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nama": {
+                    "type": "string",
+                    "description": "Nama lengkap.",
+                    "example": "Budi Santoso"
+                  },
+                  "email": {
+                    "type": "string",
+                    "description": "Email unik.",
+                    "format": "email",
+                    "example": "budi@contoh.id"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "Minimal 8 karakter.",
+                    "example": "Rahasia#123"
+                  },
+                  "no_hp": {
+                    "type": "string",
+                    "description": "Nomor telepon.",
+                    "example": "081234567890"
+                  },
+                  "nama_usaha": {
+                    "type": "string",
+                    "description": "Nama usaha.",
+                    "example": "Kopi Budi"
+                  }
+                },
+                "required": [
+                  "nama",
+                  "email",
+                  "password",
+                  "no_hp",
+                  "nama_usaha"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registrasi berhasil. Silakan login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/User"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Login dan memperoleh Access/Refresh Token",
+        "description": "Mengembalikan Access Token JWT (HS256, tanpa exp, berlaku sampai logout), Refresh Token acak 64 heksadesimal, dan profil pengguna.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "Email terdaftar.",
+                    "format": "email",
+                    "example": "admin@bazarslot.id"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "Password akun.",
+                    "example": "Admin#12345"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AuthResponse"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Perbarui Access Token dengan Refresh Token",
+        "description": "Access Token baru diterbitkan untuk sesi yang sama tanpa mengganti Refresh Token. Refresh Token yang sudah dicabut (logout) ditolak 401.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refresh_token": {
+                    "type": "string",
+                    "description": "Refresh Token hasil login."
+                  }
+                },
+                "required": [
+                  "refresh_token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Access Token berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/RefreshResponse"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Logout dan mencabut sesi",
+        "description": "Mencabut Refresh Token pada sesi Access Token yang dipakai. Setelah logout, Access Token dan Refresh Token sesi tersebut tidak berlaku lagi.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logout berhasil. Refresh Token dicabut dan Access Token tidak lagi berlaku.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/LogoutResponse"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Profil pengguna yang sedang login",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profil pengguna.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/User"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Perbarui profil atau password sendiri",
+        "description": "Semua field opsional. Jika mengubah password, kirim password_lama dan password_baru (minimal 8 karakter). Tenant wajib memiliki nama_usaha tidak kosong.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nama": {
+                    "type": "string",
+                    "description": "Nama baru."
+                  },
+                  "no_hp": {
+                    "type": "string",
+                    "description": "Nomor telepon baru (string kosong menjadi null)."
+                  },
+                  "nama_usaha": {
+                    "type": "string",
+                    "description": "Nama usaha baru (wajib untuk Tenant)."
+                  },
+                  "password_lama": {
+                    "type": "string",
+                    "description": "Password saat ini (wajib bila mengganti password)."
+                  },
+                  "password_baru": {
+                    "type": "string",
+                    "description": "Password baru minimal 8 karakter."
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "Alias password_baru."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profil berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/User"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Daftar pengguna (Admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cari pada nama, email, nama_usaha, atau no_hp (tidak peka huruf besar/kecil)."
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ADMIN",
+                "TENANT"
+              ]
+            },
+            "description": "Filter role: ADMIN atau TENANT."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Halaman data (mulai 1, default 1)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Jumlah baris per halaman (default 20, maksimal 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar pengguna.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/User"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Ubah role atau status aktif pengguna (Admin)",
+        "description": "Perubahan role/status mencabut seluruh sesi pengguna tersebut. Admin tidak dapat mengubah akunnya sendiri (409).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pengguna."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "description": "ADMIN atau TENANT.",
+                    "enum": [
+                      "ADMIN",
+                      "TENANT"
+                    ]
+                  },
+                  "status_aktif": {
+                    "type": "integer",
+                    "description": "1 aktif, 0 nonaktif.",
+                    "enum": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Akun berhasil diperbarui. Sesi akun tersebut telah dicabut.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/User"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Menonaktifkan pengguna (Admin)",
+        "description": "Mengatur status_aktif = 0 dan mencabut seluruh sesi pengguna. Admin tidak dapat menonaktifkan akunnya sendiri (409).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pengguna."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Berhasil. Tidak ada isi respons (No Content)."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Daftar event",
+        "description": "Tenant hanya melihat event PUBLISHED atau event tempat ia pernah mendaftar. Admin melihat semua event.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "PUBLISHED",
+                "CLOSED"
+              ]
+            },
+            "description": "Filter status: DRAFT, PUBLISHED, atau CLOSED (Tenant selain PUBLISHED ditolak 403)."
+          },
+          {
+            "name": "tanggal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Filter event yang berlangsung pada tanggal YYYY-MM-DD."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cari pada nama_event atau lokasi."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Halaman data (mulai 1, default 1)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Jumlah baris per halaman (default 20, maksimal 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Event"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Buat event baru (Admin, multipart)",
+        "description": "Menerima multipart/form-data atau JSON. Banner opsional (jpg/jpeg/png, maks 5 MB).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nama_event": {
+                    "type": "string",
+                    "description": "Nama event."
+                  },
+                  "deskripsi": {
+                    "type": "string",
+                    "description": "Deskripsi event."
+                  },
+                  "tgl_mulai": {
+                    "type": "string",
+                    "description": "Tanggal mulai YYYY-MM-DD.",
+                    "format": "date"
+                  },
+                  "tgl_selesai": {
+                    "type": "string",
+                    "description": "Tanggal selesai YYYY-MM-DD (tidak boleh sebelum tgl_mulai).",
+                    "format": "date"
+                  },
+                  "lokasi": {
+                    "type": "string",
+                    "description": "Lokasi event."
+                  },
+                  "kuota": {
+                    "type": "integer",
+                    "description": "Kuota lapak minimal 1."
+                  },
+                  "biaya_sewa": {
+                    "type": "integer",
+                    "description": "Biaya sewa standar (default 0, tidak boleh negatif)."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Status awal (default DRAFT).",
+                    "enum": [
+                      "DRAFT",
+                      "PUBLISHED",
+                      "CLOSED"
+                    ]
+                  },
+                  "banner": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Berkas banner jpg/jpeg/png maksimal 5 MB."
+                  }
+                },
+                "required": [
+                  "nama_event",
+                  "tgl_mulai",
+                  "tgl_selesai",
+                  "lokasi",
+                  "kuota"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Event berhasil dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Event"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/events/{id}": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Detail event",
+        "description": "Tenant hanya dapat membuka event PUBLISHED atau event yang pernah ia daftari.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID event."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Event"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Perbarui event (Admin, multipart)",
+        "description": "Pembaruan parsial. Semua field opsional; banner baru menggantikan banner lama. Kuota tidak boleh kurang dari jumlah lapak yang sudah ada. Status DRAFT ditolak 409 bila masih ada pendaftaran aktif.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID event."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nama_event": {
+                    "type": "string"
+                  },
+                  "deskripsi": {
+                    "type": "string"
+                  },
+                  "tgl_mulai": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "tgl_selesai": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "lokasi": {
+                    "type": "string"
+                  },
+                  "kuota": {
+                    "type": "integer"
+                  },
+                  "biaya_sewa": {
+                    "type": "integer"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "PUBLISHED",
+                      "CLOSED"
+                    ]
+                  },
+                  "banner": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Banner baru jpg/jpeg/png maksimal 5 MB."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Event berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Event"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Hapus event (Admin)",
+        "description": "Ditolak 409 bila masih ada pendaftaran aktif (MENUNGGU/DITERIMA). Pendaftaran non-aktif dan dokumennya ikut dihapus; lapak terhapus lewat cascade.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID event."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Berhasil. Tidak ada isi respons (No Content)."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/events/{id}/status": {
+      "patch": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Ubah status event (Admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID event."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "Status baru.",
+                    "enum": [
+                      "DRAFT",
+                      "PUBLISHED",
+                      "CLOSED"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status event diperbarui menjadi <STATUS>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Event"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/events/{id}/lapak": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Daftar lapak pada sebuah event",
+        "description": "Diurutkan berdasarkan blok lalu kode lapak. Tenant hanya dapat melihat lapak event PUBLISHED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID event."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar lapak pada event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Lapak"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/lapak/peta": {
+      "get": {
+        "tags": [
+          "Lapak"
+        ],
+        "summary": "Pemetaan lapak per blok",
+        "description": "Mengelompokkan lapak berdasarkan blok untuk ditampilkan sebagai peta lokasi. Tenant hanya melihat lapak pada event PUBLISHED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter satu event (opsional)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pemetaan lokasi lapak per blok.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PetaLapak"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/lapak": {
+      "get": {
+        "tags": [
+          "Lapak"
+        ],
+        "summary": "Daftar lapak",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter event."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TERSEDIA",
+                "DIPESAN",
+                "DIBAYAR",
+                "NONAKTIF"
+              ]
+            },
+            "description": "Filter status lapak."
+          },
+          {
+            "name": "blok",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter blok persis."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cari pada kode_lapak atau fasilitas."
+          },
+          {
+            "name": "min_biaya",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Biaya sewa minimum."
+          },
+          {
+            "name": "max_biaya",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Biaya sewa maksimum."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Halaman data (mulai 1, default 1)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Jumlah baris per halaman (default 20, maksimal 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar lapak.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Lapak"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Lapak"
+        ],
+        "summary": "Buat lapak baru (Admin, multipart)",
+        "description": "Jumlah lapak tidak boleh melebihi kuota event; kode lapak unik per event. Gambar opsional jpg/jpeg/png maks 5 MB.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id_event": {
+                    "type": "integer",
+                    "description": "ID event pemilik lapak."
+                  },
+                  "kode_lapak": {
+                    "type": "string",
+                    "description": "Kode lapak (otomatis huruf besar)."
+                  },
+                  "blok": {
+                    "type": "string",
+                    "description": "Blok lokasi (mis. A, B, C)."
+                  },
+                  "ukuran": {
+                    "type": "string",
+                    "description": "Ukuran lapak (mis. 3x3 m)."
+                  },
+                  "biaya_sewa": {
+                    "type": "integer",
+                    "description": "Biaya sewa (default 0)."
+                  },
+                  "fasilitas": {
+                    "type": "string",
+                    "description": "Fasilitas lapak."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Status awal (default TERSEDIA).",
+                    "enum": [
+                      "TERSEDIA",
+                      "DIPESAN",
+                      "DIBAYAR",
+                      "NONAKTIF"
+                    ]
+                  },
+                  "gambar": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Foto lapak jpg/jpeg/png maksimal 5 MB."
+                  }
+                },
+                "required": [
+                  "id_event",
+                  "kode_lapak",
+                  "blok",
+                  "ukuran"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Lapak berhasil dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Lapak"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/lapak/{id}": {
+      "get": {
+        "tags": [
+          "Lapak"
+        ],
+        "summary": "Detail lapak",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID lapak."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail lapak.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Lapak"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Lapak"
+        ],
+        "summary": "Perbarui lapak (Admin, multipart)",
+        "description": "Pembaruan parsial. Biaya sewa tidak dapat diubah saat lapak tidak TERSEDIA; status TERSEDIA ditolak 409 bila masih ada pendaftaran aktif.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID lapak."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id_event": {
+                    "type": "integer"
+                  },
+                  "kode_lapak": {
+                    "type": "string"
+                  },
+                  "blok": {
+                    "type": "string"
+                  },
+                  "ukuran": {
+                    "type": "string"
+                  },
+                  "biaya_sewa": {
+                    "type": "integer"
+                  },
+                  "fasilitas": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "TERSEDIA",
+                      "DIPESAN",
+                      "DIBAYAR",
+                      "NONAKTIF"
+                    ]
+                  },
+                  "gambar": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Foto lapak baru jpg/jpeg/png maksimal 5 MB."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lapak berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Lapak"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Lapak"
+        ],
+        "summary": "Hapus lapak (Admin)",
+        "description": "Ditolak 409 bila lapak DIPESAN/DIBAYAR atau memiliki riwayat pendaftaran.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID lapak."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Berhasil. Tidak ada isi respons (No Content)."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/lapak/{id}/status": {
+      "patch": {
+        "tags": [
+          "Lapak"
+        ],
+        "summary": "Tandai status lapak secara manual (Admin)",
+        "description": "Hanya TERSEDIA atau DIPESAN yang dapat ditandai manual. Ditolak 409 bila ada pendaftaran aktif.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID lapak."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "TERSEDIA atau DIPESAN.",
+                    "enum": [
+                      "TERSEDIA",
+                      "DIPESAN"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status lapak diperbarui menjadi <STATUS>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Lapak"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/pendaftaran": {
+      "get": {
+        "tags": [
+          "Pendaftaran"
+        ],
+        "summary": "Daftar pendaftaran",
+        "description": "Tenant hanya melihat pendaftaran miliknya; Admin melihat semua.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter event."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MENUNGGU",
+                "DITERIMA",
+                "DITOLAK",
+                "DIBATALKAN"
+              ]
+            },
+            "description": "Filter status pendaftaran."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cari pada nama_usaha atau jenis_usaha."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Halaman data (mulai 1, default 1)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Jumlah baris per halaman (default 20, maksimal 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar pendaftaran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Pendaftaran"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Pendaftaran"
+        ],
+        "summary": "Daftarkan lapak pada event (Tenant, multipart)",
+        "description": "Hanya akun Tenant. Event harus PUBLISHED dan lapak TERSEDIA. Satu Tenant hanya boleh memiliki satu pendaftaran aktif (MENUNGGU/DITERIMA) per event. Status lapak berubah menjadi DIPESAN. Dokumen pendukung opsional (pdf/jpg/jpeg/png maks 5 MB).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id_event": {
+                    "type": "integer"
+                  },
+                  "id_lapak": {
+                    "type": "integer"
+                  },
+                  "nama_usaha": {
+                    "type": "string"
+                  },
+                  "jenis_usaha": {
+                    "type": "string"
+                  },
+                  "deskripsi": {
+                    "type": "string"
+                  },
+                  "dokumen": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Dokumen pendukung pdf/jpg/jpeg/png maksimal 5 MB."
+                  }
+                },
+                "required": [
+                  "id_event",
+                  "id_lapak",
+                  "nama_usaha",
+                  "jenis_usaha"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pendaftaran berhasil dibuat dan menunggu verifikasi Admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pendaftaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/pendaftaran/{id}": {
+      "get": {
+        "tags": [
+          "Pendaftaran"
+        ],
+        "summary": "Detail pendaftaran",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pendaftaran."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail pendaftaran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pendaftaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Pendaftaran"
+        ],
+        "summary": "Ubah pendaftaran selama MENUNGGU (Tenant pemilik, multipart)",
+        "description": "Dapat mengganti lapak ke lapak TERSEDIA lain pada event yang sama; lapak lama kembali TERSEDIA. Dokumen baru menggantikan dokumen lama.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pendaftaran."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deskripsi": {
+                    "type": "string"
+                  },
+                  "nama_usaha": {
+                    "type": "string"
+                  },
+                  "jenis_usaha": {
+                    "type": "string"
+                  },
+                  "id_lapak": {
+                    "type": "integer"
+                  },
+                  "dokumen": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Dokumen pendukung baru pdf/jpg/jpeg/png maksimal 5 MB."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pendaftaran berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pendaftaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Pendaftaran"
+        ],
+        "summary": "Batalkan pendaftaran berstatus MENUNGGU",
+        "description": "Dapat dilakukan Tenant pemilik atau Admin. Lapak dikembalikan menjadi TERSEDIA dan dokumen pendukung dihapus.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pendaftaran."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Berhasil. Tidak ada isi respons (No Content)."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/pendaftaran/{id}/dokumen": {
+      "get": {
+        "tags": [
+          "Pendaftaran"
+        ],
+        "summary": "Unduh dokumen pendukung pendaftaran",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pendaftaran."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berkas dokumen pendukung (inline).",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/pendaftaran/{id}/verifikasi": {
+      "patch": {
+        "tags": [
+          "Pendaftaran"
+        ],
+        "summary": "Verifikasi pendaftaran (Admin)",
+        "description": "DITERIMA otomatis membuat catatan pembayaran BELUM_BAYAR (sekali saja). DITOLAK wajib catatan_admin dan mengembalikan lapak menjadi TERSEDIA.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pendaftaran."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "DITERIMA atau DITOLAK.",
+                    "enum": [
+                      "DITERIMA",
+                      "DITOLAK"
+                    ]
+                  },
+                  "catatan_admin": {
+                    "type": "string",
+                    "description": "Catatan Admin; wajib bila DITOLAK."
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pendaftaran <diterima|ditolak>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pendaftaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/pembayaran": {
+      "get": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Daftar pembayaran",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pendaftaran_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter pendaftaran."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BELUM_BAYAR",
+                "MENUNGGU_VERIFIKASI",
+                "LUNAS",
+                "DITOLAK"
+              ]
+            },
+            "description": "Filter status pembayaran."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cari pada nama_usaha atau nama Tenant."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Halaman data (mulai 1, default 1)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Jumlah baris per halaman (default 20, maksimal 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar pembayaran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Pembayaran"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Buat catatan pembayaran manual (Admin)",
+        "description": "Hanya untuk pendaftaran berstatus DITERIMA yang belum memiliki pembayaran. Jumlah default mengikuti biaya sewa lapak.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id_pendaftaran": {
+                    "type": "integer"
+                  },
+                  "jumlah": {
+                    "type": "integer",
+                    "description": "Default biaya sewa lapak; harus lebih dari 0."
+                  },
+                  "kode_qris": {
+                    "type": "string",
+                    "description": "Default kode QRIS aktif terakhir atau QRIS-BZR-<id 6 digit>."
+                  }
+                },
+                "required": [
+                  "id_pendaftaran"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Catatan pembayaran berhasil dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pembayaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/pembayaran/{id}": {
+      "get": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Detail pembayaran",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pembayaran."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail pembayaran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pembayaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Hapus pembayaran yang belum LUNAS",
+        "description": "Ditolak 409 bila LUNAS atau sudah memiliki dokumen.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pembayaran."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Berhasil. Tidak ada isi respons (No Content)."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/pembayaran/{id}/qris": {
+      "get": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Data QRIS dan instruksi pembayaran",
+        "description": "Berisi nominal, kode QRIS, empat langkah instruksi, serta URL gambar QRIS aktif terbaru.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pembayaran."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Data QRIS pembayaran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/QrisPembayaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/pembayaran/{id}/bukti": {
+      "get": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Unduh bukti pembayaran",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pembayaran."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berkas bukti pembayaran (inline).",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Unggah bukti pembayaran (Tenant pemilik, multipart)",
+        "description": "Bukti wajib pdf/jpg/jpeg/png maks 5 MB. Status berubah menjadi MENUNGGU_VERIFIKASI; bukti lama diganti.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pembayaran."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bukti": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Berkas bukti pdf/jpg/jpeg/png maksimal 5 MB."
+                  }
+                },
+                "required": [
+                  "bukti"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bukti pembayaran berhasil diunggah dan menunggu verifikasi Admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pembayaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/pembayaran/{id}/verifikasi": {
+      "patch": {
+        "tags": [
+          "Pembayaran"
+        ],
+        "summary": "Verifikasi bukti pembayaran (Admin)",
+        "description": "Hanya untuk status MENUNGGU_VERIFIKASI. LUNAS mengubah lapak menjadi DIBAYAR.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID pembayaran."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "LUNAS atau DITOLAK.",
+                    "enum": [
+                      "LUNAS",
+                      "DITOLAK"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pembayaran diverifikasi sebagai <STATUS>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Pembayaran"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/qris": {
+      "get": {
+        "tags": [
+          "QRIS"
+        ],
+        "summary": "QRIS aktif terbaru (Admin)",
+        "description": "Bila belum ada QRIS aktif, mengembalikan data bernilai null dengan aktif 0.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QRIS aktif. / Belum ada gambar QRIS aktif.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Qris"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "QRIS"
+        ],
+        "summary": "Unggah/ganti gambar QRIS aktif (Admin, multipart)",
+        "description": "QRIS lama dinonaktifkan lalu baris baru disimpan dengan aktif = 1. Gambar wajib jpg/jpeg/png maks 5 MB.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kode_qris": {
+                    "type": "string",
+                    "description": "Kode QRIS (default QRIS-BAZARSLOT, maks 100 karakter)."
+                  },
+                  "gambar": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Gambar QRIS jpg/jpeg/png maksimal 5 MB."
+                  }
+                },
+                "required": [
+                  "gambar"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "QRIS aktif berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Qris"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/produk": {
+      "get": {
+        "tags": [
+          "Produk"
+        ],
+        "summary": "Daftar produk",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pendaftaran_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter pendaftaran."
+          },
+          {
+            "name": "kategori",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter kategori persis."
+          },
+          {
+            "name": "min_harga",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Harga minimum."
+          },
+          {
+            "name": "max_harga",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Harga maksimum."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cari pada nama_produk atau kategori."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Halaman data (mulai 1, default 1)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Jumlah baris per halaman (default 20, maksimal 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar produk.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Produk"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Produk"
+        ],
+        "summary": "Tambah produk (Tenant, multipart)",
+        "description": "Hanya untuk pendaftaran milik Tenant yang tidak berstatus DITOLAK/DIBATALKAN. Gambar opsional jpg/jpeg/png maks 3 MB.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id_pendaftaran": {
+                    "type": "integer"
+                  },
+                  "nama_produk": {
+                    "type": "string"
+                  },
+                  "kategori": {
+                    "type": "string"
+                  },
+                  "deskripsi": {
+                    "type": "string"
+                  },
+                  "harga": {
+                    "type": "integer",
+                    "description": "Default 0, tidak boleh negatif."
+                  },
+                  "stok": {
+                    "type": "integer",
+                    "description": "Default 0, tidak boleh negatif."
+                  },
+                  "gambar": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Gambar produk jpg/jpeg/png maksimal 3 MB."
+                  }
+                },
+                "required": [
+                  "id_pendaftaran",
+                  "nama_produk",
+                  "kategori"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Produk berhasil ditambahkan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Produk"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/produk/{id}": {
+      "get": {
+        "tags": [
+          "Produk"
+        ],
+        "summary": "Detail produk",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID produk."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail produk.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Produk"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Produk"
+        ],
+        "summary": "Ubah produk dan stok (Tenant pemilik, multipart)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID produk."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nama_produk": {
+                    "type": "string"
+                  },
+                  "kategori": {
+                    "type": "string"
+                  },
+                  "deskripsi": {
+                    "type": "string"
+                  },
+                  "harga": {
+                    "type": "integer"
+                  },
+                  "stok": {
+                    "type": "integer"
+                  },
+                  "gambar": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Gambar produk baru jpg/jpeg/png maksimal 3 MB."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Produk berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Produk"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Produk"
+        ],
+        "summary": "Hapus produk (Tenant pemilik)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID produk."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Berhasil. Tidak ada isi respons (No Content)."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/dokumen": {
+      "get": {
+        "tags": [
+          "Dokumen"
+        ],
+        "summary": "Daftar dokumen",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jenis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ASLI",
+                "TERBIT_ULANG",
+                "BUKTI_PEMBAYARAN",
+                "SURAT_IZIN"
+              ]
+            },
+            "description": "ASLI, TERBIT_ULANG, atau alias BUKTI_PEMBAYARAN/SURAT_IZIN (dianggap ASLI)."
+          },
+          {
+            "name": "tanggal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Filter tanggal terbit YYYY-MM-DD."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cari pada nomor_dokumen, nama_usaha, atau nama Tenant."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Halaman data (mulai 1, default 1)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Jumlah baris per halaman (default 20, maksimal 100)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar dokumen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Dokumen"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/dokumen/generate": {
+      "post": {
+        "tags": [
+          "Dokumen"
+        ],
+        "summary": "Terbitkan dokumen gabungan PDF (Tenant)",
+        "description": "Hanya untuk pembayaran LUNAS dengan pendaftaran DITERIMA dan belum memiliki dokumen. Nomor dokumen: BZR/<tahun>/BSI/<id_pembayaran 6 digit>.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id_pembayaran": {
+                    "type": "integer"
+                  },
+                  "jenis": {
+                    "type": "string",
+                    "description": "Default ASLI.",
+                    "enum": [
+                      "ASLI",
+                      "TERBIT_ULANG",
+                      "BUKTI_PEMBAYARAN",
+                      "SURAT_IZIN"
+                    ]
+                  }
+                },
+                "required": [
+                  "id_pembayaran"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dokumen gabungan berhasil diterbitkan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Dokumen"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/dokumen/{id}": {
+      "get": {
+        "tags": [
+          "Dokumen"
+        ],
+        "summary": "Detail dokumen",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID dokumen."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail dokumen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Dokumen"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Dokumen"
+        ],
+        "summary": "Terbitkan ulang dokumen tanpa mengganti nomor (Tenant pemilik)",
+        "description": "Menulis ulang PDF dengan data terbaru lalu menandai jenis TERBIT_ULANG. Ditolak 409 bila data sumber tidak berubah.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID dokumen."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dokumen berhasil diterbitkan ulang tanpa mengganti nomor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Dokumen"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Dokumen"
+        ],
+        "summary": "Hapus dokumen beserta berkas PDF-nya",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID dokumen."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Berhasil. Tidak ada isi respons (No Content)."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/dokumen/{id}/pdf": {
+      "get": {
+        "tags": [
+          "Dokumen"
+        ],
+        "summary": "Unduh berkas PDF dokumen",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID dokumen."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berkas PDF dokumen (inline).",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/dokumen/{id}/berkas": {
+      "post": {
+        "tags": [
+          "Dokumen"
+        ],
+        "summary": "Unggah salinan PDF dokumen dari aplikasi (Tenant pemilik, multipart)",
+        "description": "Berkas wajib berupa PDF maks 5 MB dan menggantikan berkas sebelumnya.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "ID dokumen."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pdf": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Salinan PDF maksimal 5 MB."
+                  }
+                },
+                "required": [
+                  "pdf"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Salinan PDF berhasil diunggah ke server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Dokumen"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/dashboard/summary": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Ringkasan dashboard sesuai peran",
+        "description": "Admin menerima ringkasan seluruh sistem; Tenant menerima ringkasan data miliknya, jumlah event PUBLISHED, dan lapak TERSEDIA.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ringkasan dashboard Admin. / Ringkasan dashboard Tenant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/DashboardSummary"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/laporan/pendaftaran": {
+      "get": {
+        "tags": [
+          "Laporan"
+        ],
+        "summary": "Laporan pendaftaran (Admin)",
+        "description": "Format json mengembalikan envelope JSON berisi periode, ringkasan, dan items. Format pdf mengembalikan berkas PDF (bukan envelope) dengan maksimal 30 baris pertama.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Tanggal awal YYYY-MM-DD."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Tanggal akhir YYYY-MM-DD (tidak boleh sebelum from)."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MENUNGGU",
+                "DITERIMA",
+                "DITOLAK",
+                "DIBATALKAN"
+              ]
+            },
+            "description": "Filter status pendaftaran."
+          },
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Filter event."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "pdf"
+              ],
+              "default": "json"
+            },
+            "description": "json (default) atau pdf."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Laporan pendaftaran (JSON) atau berkas PDF laporan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaporanPendaftaran"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Masukkan Access Token JWT hasil login (tanpa kata \"Bearer\")."
+      }
+    },
+    "schemas": {
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Selalu true untuk respons sukses."
+          },
+          "message": {
+            "type": "string",
+            "description": "Pesan hasil operasi."
+          },
+          "data": {
+            "description": "Muatan data (bentuk mengikuti endpoint)."
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ]
+      },
+      "ListResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Selalu true untuk respons sukses."
+          },
+          "message": {
+            "type": "string",
+            "description": "Pesan hasil operasi."
+          },
+          "data": {
+            "type": "array",
+            "items": {}
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "data",
+          "meta"
+        ]
+      },
+      "ListMeta": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "Halaman aktif."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Jumlah baris per halaman."
+          },
+          "total": {
+            "type": "integer",
+            "description": "Total baris yang cocok dengan filter."
+          },
+          "total_pages": {
+            "type": "integer",
+            "description": "Jumlah halaman."
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "total_pages"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "message": {
+            "type": "string",
+            "description": "Pesan kesalahan."
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Rincian kesalahan validasi per field (bila ada)."
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ]
+      },
+      "HealthInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nama aplikasi.",
+            "example": "BazarSlot API"
+          },
+          "version": {
+            "type": "string",
+            "description": "Versi API.",
+            "example": "v1"
+          },
+          "node": {
+            "type": "string",
+            "description": "Versi runtime Node.js.",
+            "example": "v24.9.0"
+          },
+          "runtime": {
+            "type": "string",
+            "description": "Runtime yang dipakai.",
+            "example": "nodejs"
+          },
+          "database": {
+            "type": "string",
+            "description": "Status koneksi database.",
+            "enum": [
+              "ok",
+              "gagal"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "description": "Waktu server (ISO 8601).",
+            "format": "date-time"
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID pengguna."
+          },
+          "nama": {
+            "type": "string",
+            "description": "Nama lengkap."
+          },
+          "email": {
+            "type": "string",
+            "description": "Alamat email.",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "description": "Peran pengguna.",
+            "enum": [
+              "ADMIN",
+              "TENANT"
+            ]
+          },
+          "no_hp": {
+            "type": "string",
+            "description": "Nomor telepon.",
+            "nullable": true
+          },
+          "nama_usaha": {
+            "type": "string",
+            "description": "Nama usaha (untuk Tenant).",
+            "nullable": true
+          },
+          "status_aktif": {
+            "type": "integer",
+            "description": "Status akun: 1 aktif, 0 nonaktif.",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "description": "Waktu pembuatan akun.",
+            "nullable": true
+          }
+        }
+      },
+      "AuthResponse": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "Access Token JWT (HS256) tanpa masa kedaluwarsa; berlaku sampai logout."
+          },
+          "refresh_token": {
+            "type": "string",
+            "description": "Refresh Token 64 karakter heksadesimal (hanya saat login)."
+          },
+          "token_type": {
+            "type": "string",
+            "description": "Selalu \"Bearer\".",
+            "example": "Bearer"
+          },
+          "berlaku_hingga": {
+            "type": "string",
+            "description": "Selalu \"logout\".",
+            "example": "logout"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "RefreshResponse": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "Access Token JWT baru untuk sesi yang sama."
+          },
+          "token_type": {
+            "type": "string",
+            "description": "Selalu \"Bearer\".",
+            "example": "Bearer"
+          },
+          "berlaku_hingga": {
+            "type": "string",
+            "description": "Selalu \"logout\".",
+            "example": "logout"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "LogoutResponse": {
+        "type": "object",
+        "properties": {
+          "revoked_session": {
+            "type": "integer",
+            "description": "ID sesi (baris refresh_tokens) yang dicabut."
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id_event": {
+            "type": "integer"
+          },
+          "nama_event": {
+            "type": "string"
+          },
+          "deskripsi": {
+            "type": "string",
+            "nullable": true
+          },
+          "tgl_mulai": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-03-01"
+          },
+          "tgl_selesai": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-03-03"
+          },
+          "lokasi": {
+            "type": "string"
+          },
+          "kuota": {
+            "type": "integer"
+          },
+          "biaya_sewa": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "CLOSED"
+            ]
+          },
+          "banner": {
+            "type": "string",
+            "description": "Path relatif berkas banner.",
+            "nullable": true
+          },
+          "banner_url": {
+            "type": "string",
+            "description": "URL publik banner.",
+            "nullable": true
+          },
+          "jumlah_lapak": {
+            "type": "integer",
+            "description": "Jumlah lapak pada event (muncul pada detail/daftar)."
+          },
+          "jumlah_lapak_tersedia": {
+            "type": "integer",
+            "description": "Jumlah lapak berstatus TERSEDIA (muncul pada detail/daftar)."
+          },
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "Lapak": {
+        "type": "object",
+        "properties": {
+          "id_lapak": {
+            "type": "integer"
+          },
+          "id_event": {
+            "type": "integer"
+          },
+          "kode_lapak": {
+            "type": "string"
+          },
+          "blok": {
+            "type": "string"
+          },
+          "ukuran": {
+            "type": "string",
+            "nullable": true
+          },
+          "biaya_sewa": {
+            "type": "integer"
+          },
+          "fasilitas": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TERSEDIA",
+              "DIPESAN",
+              "DIBAYAR",
+              "NONAKTIF"
+            ]
+          },
+          "gambar": {
+            "type": "string",
+            "nullable": true
+          },
+          "gambar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "nama_event": {
+            "type": "string",
+            "description": "Nama event (pada daftar/detail)."
+          },
+          "status_event": {
+            "type": "string",
+            "description": "Status event (pada detail)."
+          },
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PetaLapak": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "integer",
+            "description": "Filter event yang dipakai.",
+            "nullable": true
+          },
+          "peta": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "blok": {
+                  "type": "string"
+                },
+                "kode_lapak": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "jumlah": {
+                  "type": "integer"
+                },
+                "lapak": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id_lapak": {
+                        "type": "integer"
+                      },
+                      "kode_lapak": {
+                        "type": "string"
+                      },
+                      "ukuran": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "biaya_sewa": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Pendaftaran": {
+        "type": "object",
+        "properties": {
+          "id_pendaftaran": {
+            "type": "integer"
+          },
+          "id_user": {
+            "type": "integer"
+          },
+          "id_event": {
+            "type": "integer"
+          },
+          "id_lapak": {
+            "type": "integer"
+          },
+          "nama_usaha": {
+            "type": "string"
+          },
+          "jenis_usaha": {
+            "type": "string"
+          },
+          "deskripsi": {
+            "type": "string",
+            "nullable": true
+          },
+          "dokumen": {
+            "type": "string",
+            "description": "Path relatif dokumen pendukung.",
+            "nullable": true
+          },
+          "dokumen_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "MENUNGGU",
+              "DITERIMA",
+              "DITOLAK",
+              "DIBATALKAN"
+            ]
+          },
+          "catatan_admin": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "nama_tenant": {
+            "type": "string",
+            "description": "Nama pengguna Tenant (pada daftar/detail)."
+          },
+          "email": {
+            "type": "string",
+            "description": "Email Tenant (pada detail)."
+          },
+          "no_hp": {
+            "type": "string",
+            "description": "Nomor telepon Tenant (pada detail).",
+            "nullable": true
+          },
+          "nama_event": {
+            "type": "string"
+          },
+          "tgl_mulai": {
+            "type": "string",
+            "format": "date"
+          },
+          "tgl_selesai": {
+            "type": "string",
+            "format": "date"
+          },
+          "lokasi": {
+            "type": "string"
+          },
+          "kode_lapak": {
+            "type": "string"
+          },
+          "blok": {
+            "type": "string"
+          },
+          "ukuran": {
+            "type": "string",
+            "nullable": true
+          },
+          "biaya_sewa": {
+            "type": "integer"
+          },
+          "jumlah_produk": {
+            "type": "integer",
+            "description": "Jumlah produk pada pendaftaran (detail)."
+          },
+          "id_pembayaran": {
+            "type": "integer",
+            "description": "ID pembayaran terkait (detail).",
+            "nullable": true
+          },
+          "status_pembayaran": {
+            "type": "string",
+            "description": "Status pembayaran terkait.",
+            "nullable": true,
+            "enum": [
+              "BELUM_BAYAR",
+              "MENUNGGU_VERIFIKASI",
+              "LUNAS",
+              "DITOLAK",
+              null
+            ]
+          }
+        }
+      },
+      "Pembayaran": {
+        "type": "object",
+        "properties": {
+          "id_pembayaran": {
+            "type": "integer"
+          },
+          "id_pendaftaran": {
+            "type": "integer"
+          },
+          "jumlah": {
+            "type": "integer"
+          },
+          "kode_qris": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "BELUM_BAYAR",
+              "MENUNGGU_VERIFIKASI",
+              "LUNAS",
+              "DITOLAK"
+            ]
+          },
+          "bukti_bayar": {
+            "type": "string",
+            "nullable": true
+          },
+          "bukti_bayar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "tgl_bayar": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "verified_by": {
+            "type": "integer",
+            "nullable": true
+          },
+          "verified_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "id_user": {
+            "type": "integer"
+          },
+          "nama_usaha": {
+            "type": "string"
+          },
+          "jenis_usaha": {
+            "type": "string"
+          },
+          "id_event": {
+            "type": "integer"
+          },
+          "id_lapak": {
+            "type": "integer"
+          },
+          "nama_tenant": {
+            "type": "string"
+          },
+          "nama_event": {
+            "type": "string"
+          },
+          "kode_lapak": {
+            "type": "string"
+          },
+          "id_dokumen": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "QrisPembayaran": {
+        "type": "object",
+        "properties": {
+          "id_pembayaran": {
+            "type": "integer"
+          },
+          "jumlah": {
+            "type": "integer"
+          },
+          "kode_qris": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "instruksi": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Empat langkah pembayaran QRIS."
+          },
+          "gambar_url": {
+            "type": "string",
+            "description": "URL gambar QRIS aktif terbaru.",
+            "nullable": true
+          },
+          "qris_gambar_url": {
+            "type": "string",
+            "description": "Sama dengan gambar_url (alias).",
+            "nullable": true
+          }
+        }
+      },
+      "Qris": {
+        "type": "object",
+        "properties": {
+          "id_qris": {
+            "type": "integer",
+            "nullable": true
+          },
+          "kode_qris": {
+            "type": "string",
+            "nullable": true
+          },
+          "gambar": {
+            "type": "string",
+            "nullable": true
+          },
+          "gambar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "aktif": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "Produk": {
+        "type": "object",
+        "properties": {
+          "id_produk": {
+            "type": "integer"
+          },
+          "id_pendaftaran": {
+            "type": "integer"
+          },
+          "nama_produk": {
+            "type": "string"
+          },
+          "kategori": {
+            "type": "string",
+            "nullable": true
+          },
+          "deskripsi": {
+            "type": "string",
+            "nullable": true
+          },
+          "harga": {
+            "type": "integer"
+          },
+          "stok": {
+            "type": "integer"
+          },
+          "gambar": {
+            "type": "string",
+            "nullable": true
+          },
+          "gambar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "id_user": {
+            "type": "integer"
+          },
+          "nama_usaha": {
+            "type": "string"
+          },
+          "status_pendaftaran": {
+            "type": "string",
+            "enum": [
+              "MENUNGGU",
+              "DITERIMA",
+              "DITOLAK",
+              "DIBATALKAN"
+            ]
+          }
+        }
+      },
+      "Dokumen": {
+        "type": "object",
+        "properties": {
+          "id_dokumen": {
+            "type": "integer"
+          },
+          "id_pembayaran": {
+            "type": "integer"
+          },
+          "jenis": {
+            "type": "string",
+            "enum": [
+              "ASLI",
+              "TERBIT_ULANG"
+            ]
+          },
+          "nomor_dokumen": {
+            "type": "string",
+            "example": "BZR/2026/BSI/000001"
+          },
+          "tgl_terbit": {
+            "type": "string",
+            "format": "date"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "file_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "konten_hash": {
+            "type": "string",
+            "description": "SHA-256 isi dokumen.",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "status_pembayaran": {
+            "type": "string"
+          },
+          "jumlah": {
+            "type": "integer"
+          },
+          "kode_qris": {
+            "type": "string"
+          },
+          "tgl_bayar": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "id_user": {
+            "type": "integer"
+          },
+          "nama_usaha": {
+            "type": "string"
+          },
+          "jenis_usaha": {
+            "type": "string"
+          },
+          "nama_tenant": {
+            "type": "string"
+          },
+          "nama_event": {
+            "type": "string"
+          },
+          "tgl_mulai": {
+            "type": "string",
+            "format": "date"
+          },
+          "tgl_selesai": {
+            "type": "string",
+            "format": "date"
+          },
+          "lokasi": {
+            "type": "string"
+          },
+          "kode_lapak": {
+            "type": "string"
+          },
+          "blok": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DashboardSummary": {
+        "type": "object",
+        "description": "Ringkasan dashboard; bentuk berbeda untuk Admin dan Tenant (lihat properti role).",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "TENANT"
+            ]
+          },
+          "events": {
+            "type": "object",
+            "description": "Hanya Admin.",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "per_status": {
+                "type": "object"
+              }
+            }
+          },
+          "lapak": {
+            "type": "object",
+            "description": "Admin: total & per_status. Tenant: tidak ada (pakai lapak_tersedia).",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "per_status": {
+                "type": "object"
+              }
+            }
+          },
+          "pendaftaran": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "per_status": {
+                "type": "object"
+              }
+            }
+          },
+          "pembayaran": {
+            "type": "object",
+            "description": "Admin memakai total_pendapatan, Tenant memakai total_dibayar."
+          },
+          "pengguna": {
+            "type": "object",
+            "description": "Hanya Admin.",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "tenant": {
+                "type": "integer"
+              },
+              "admin": {
+                "type": "integer"
+              }
+            }
+          },
+          "produk": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              }
+            }
+          },
+          "dokumen": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              }
+            }
+          },
+          "event_tersedia": {
+            "type": "integer",
+            "description": "Jumlah event PUBLISHED (Tenant)."
+          },
+          "lapak_tersedia": {
+            "type": "integer",
+            "description": "Jumlah lapak TERSEDIA pada event PUBLISHED (Tenant)."
+          },
+          "pendaftaran_terbaru": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Lima pendaftaran terbaru."
+          }
+        }
+      },
+      "LaporanPendaftaran": {
+        "type": "object",
+        "properties": {
+          "periode": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "nullable": true
+              },
+              "to": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "ringkasan": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "per_status": {
+                "type": "object",
+                "properties": {
+                  "MENUNGGU": {
+                    "type": "integer"
+                  },
+                  "DITERIMA": {
+                    "type": "integer"
+                  },
+                  "DITOLAK": {
+                    "type": "integer"
+                  },
+                  "DIBATALKAN": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "total_biaya_sewa": {
+                "type": "integer"
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id_pendaftaran": {
+                  "type": "integer"
+                },
+                "nama_usaha": {
+                  "type": "string"
+                },
+                "jenis_usaha": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "nama_tenant": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "no_hp": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "nama_event": {
+                  "type": "string"
+                },
+                "tgl_mulai": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "tgl_selesai": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "kode_lapak": {
+                  "type": "string"
+                },
+                "blok": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "biaya_sewa": {
+                  "type": "integer"
+                },
+                "status_pembayaran": {
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Permintaan tidak valid (mis. ID tidak disertakan atau body JSON tidak valid).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Token tidak ada, tidak valid, sesi berakhir, atau kredensial salah.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Akses ditolak karena peran tidak sesuai atau bukan pemilik data.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Data atau endpoint tidak ditemukan.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "Metode HTTP tidak didukung untuk endpoint ini (header Allow berisi metode yang tersedia).",
+        "headers": {
+          "Allow": {
+            "description": "Daftar metode yang didukung.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Konflik aturan bisnis atau data duplikat.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "Validasi input gagal; rincian ada pada properti errors.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}
