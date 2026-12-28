@@ -1,0 +1,43 @@
+{
+  "name": "bazarslot-api",
+  "version": "1.0.0",
+  "description": "REST API BazarSlot — Node.js, Express.js, PostgreSQL, Sequelize, Swagger/OpenAPI",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "test": "node --test tests/unit.test.js tests/swagger.test.js",
+    "test:e2e": "node tests/test_api.mjs",
+    "db:migrate": "sequelize-cli db:migrate",
+    "db:migrate:undo": "sequelize-cli db:migrate:undo",
+    "db:seed": "sequelize-cli db:seed:all",
+    "db:reset": "node scripts/reset-db.js",
+    "openapi:generate": "node scripts/generate-openapi.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "bazarslot",
+    "express",
+    "sequelize",
+    "postgresql",
+    "swagger"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.0.2",
+    "pg": "^8.22.0",
+    "sequelize": "^6.37.8"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14",
+    "sequelize-cli": "^6.6.5"
+  }
+}

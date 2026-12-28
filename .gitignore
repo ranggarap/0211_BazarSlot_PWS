@@ -1,0 +1,15 @@
+# Dependensi & environment
+/node_modules/
+.env
+.env.*
+!.env.example
+
+# Berkas unggahan pengguna (hanya .gitkeep yang dilacak)
+/uploads/*
+!/uploads/.gitkeep
+
+# Berkas runtime
+*.log
+*.tmp
+coverage/
+.vercel/
