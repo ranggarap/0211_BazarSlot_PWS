@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "BazarSlot API v1 (SRS v2.1)",
-    "description": "Koleksi Postman BazarSlot API. Isi variabel `base_url` (default http://localhost:1913/0211_BazarSlot_API/v1), jalankan Login Admin dan Login Tenant untuk mengisi token, lalu pilih request. Beberapa request memakai variabel id (id_event, id_lapak, id_pendaftaran, id_pembayaran, id_produk, id_dokumen, id_user) yang dapat diisi manual dari respons sebelumnya.",
+    "description": "Koleksi Postman BazarSlot API. Isi variabel `base_url` (default http://localhost:3000/v1; ganti dengan https://nama-project.vercel.app/v1 untuk server Vercel), jalankan Login Admin dan Login Tenant untuk mengisi token, lalu pilih request. Beberapa request memakai variabel id (id_event, id_lapak, id_pendaftaran, id_pembayaran, id_produk, id_dokumen, id_user) yang dapat diisi manual dari respons sebelumnya.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -17,7 +17,7 @@
   "variable": [
     {
       "key": "base_url",
-      "value": "http://localhost:1913/0211_BazarSlot_API/v1",
+      "value": "http://localhost:3000/v1",
       "type": "string"
     },
     {
