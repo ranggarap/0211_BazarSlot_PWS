@@ -1,9 +1,10 @@
 // Uji end-to-end BazarSlot API v2.1 (Node.js 18+, memakai fetch bawaan).
-// Jalankan:  node tests/test_api.mjs
-// Base URL dapat diganti:  $env:BAZARSLOT_BASE_URL = 'http://localhost:1913/0211_BazarSlot_API/v1'
-// PERINGATAN: skrip mengubah/menambah data. Impor ulang sql/schema.sql + sql/seed.sql setelahnya.
+// Jalankan:  npm run test:e2e   (server harus aktif di http://localhost:3000)
+// Base URL dapat diganti:  $env:BAZARSLOT_BASE_URL = 'http://localhost:3000/v1'
+// PERINGATAN: skrip mengubah/menambah data. Jalankan `npm run db:reset` sebelum uji
+// agar database kembali ke kondisi data demo (migrasi + seeder).
 
-const BASE = (process.env.BAZARSLOT_BASE_URL || 'http://localhost:1913/0211_BazarSlot_API/v1').replace(/\/$/, '');
+const BASE = (process.env.BAZARSLOT_BASE_URL || 'http://localhost:3000/v1').replace(/\/$/, '');
 let pass = 0, fail = 0;
 const failures = [];
 
