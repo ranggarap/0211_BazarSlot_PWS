@@ -6,8 +6,8 @@ Seluruh 55 operasi API, 63 request Postman, dan 150 pemeriksaan end-to-end dari 
 
 | Tautan | Alamat |
 | --- | --- |
-| Repositori GitHub | `https://github.com/<username>/0211_BazarSlot_PWS` *(ganti `<username>` setelah membuat repositori)* |
-| Aplikasi Vercel | `https://<nama-project>.vercel.app` *(isi setelah deploy)* |
+| Repositori GitHub | `https://github.com/ranggarap/0211_BazarSlot_PWS` |
+| Aplikasi Vercel | `https://bazarslot-kfq6trapl-fadhilahrangga26-6117.vercel.app` *(deployed & ready)* |
 | Swagger UI | `/api-docs` — lokal: `http://localhost:3000/api-docs` |
 | OpenAPI JSON | `/openapi.json` — lokal: `http://localhost:3000/openapi.json` |
 | ERD | [Bagian 4 README](#4-erd-entity-relationship-diagram) (Mermaid) |
