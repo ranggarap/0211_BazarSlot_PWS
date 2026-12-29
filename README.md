@@ -12,6 +12,7 @@ Seluruh 55 operasi API, 63 request Postman, dan 150 pemeriksaan end-to-end dari 
 | OpenAPI JSON | `/openapi.json` — lokal: `http://localhost:3000/openapi.json` |
 | ERD | [Bagian 4 README](#4-erd-entity-relationship-diagram) (Mermaid) · [`docs/erd.png`](docs/erd.png) |
 | Use Case | [Bagian 5 README](#5-use-case-diagram) (Mermaid) · [`docs/usecase.png`](docs/usecase.png) |
+| Penjelasan ERD & Use Case | [`docs/PENJELASAN_ERD_USECASE.md`](docs/PENJELASAN_ERD_USECASE.md) |
 | Koleksi Postman | [`docs/BazarSlot_API.postman_collection.json`](docs/BazarSlot_API.postman_collection.json) |
 
 > Catatan penamaan repositori: ketentuan tugas memakai pola `4NIMBelakang_NamaProject_PWS`. Folder ini bernama `0211_BazarSlot_PWS`; bila dosen mensyaratkan format berkas tugas, ganti nama repositori di GitHub tanpa mengubah kode.
@@ -127,7 +128,7 @@ Permintaan HTTP
 
 ![ERD BazarSlot](docs/erd.png)
 
-*Diagram PNG: [`docs/erd.png`](docs/erd.png) — sumber Mermaid di bawah.*
+*Diagram PNG: [`docs/erd.png`](docs/erd.png) — sumber Mermaid di bawah. Penjelasan singkat: [`docs/PENJELASAN_ERD_USECASE.md`](docs/PENJELASAN_ERD_USECASE.md#1-erd-entity-relationship-diagram).*
 
 Sembilan entitas berelasi (satu arah many-to-one / one-to-one):
 
@@ -266,7 +267,7 @@ erDiagram
 
 ![Use Case BazarSlot](docs/usecase.png)
 
-*Diagram PNG: [`docs/usecase.png`](docs/usecase.png) — sumber Mermaid di bawah.*
+*Diagram PNG: [`docs/usecase.png`](docs/usecase.png) — sumber Mermaid di bawah. Penjelasan singkat: [`docs/PENJELASAN_ERD_USECASE.md`](docs/PENJELASAN_ERD_USECASE.md#2-use-case-diagram).*
 
 ```mermaid
 flowchart LR
