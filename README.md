@@ -10,8 +10,8 @@ Seluruh 55 operasi API, 63 request Postman, dan 150 pemeriksaan end-to-end dari 
 | Aplikasi Vercel | `https://bazarslot-kfq6trapl-fadhilahrangga26-6117.vercel.app` *(deployed & ready)* |
 | Swagger UI | `/api-docs` — lokal: `http://localhost:3000/api-docs` |
 | OpenAPI JSON | `/openapi.json` — lokal: `http://localhost:3000/openapi.json` |
-| ERD | [Bagian 4 README](#4-erd-entity-relationship-diagram) (Mermaid) |
-| Use Case | [Bagian 5 README](#5-use-case-diagram) (Mermaid) |
+| ERD | [Bagian 4 README](#4-erd-entity-relationship-diagram) (Mermaid) · [`docs/erd.png`](docs/erd.png) |
+| Use Case | [Bagian 5 README](#5-use-case-diagram) (Mermaid) · [`docs/usecase.png`](docs/usecase.png) |
 | Koleksi Postman | [`docs/BazarSlot_API.postman_collection.json`](docs/BazarSlot_API.postman_collection.json) |
 
 > Catatan penamaan repositori: ketentuan tugas memakai pola `4NIMBelakang_NamaProject_PWS`. Folder ini bernama `0211_BazarSlot_PWS`; bila dosen mensyaratkan format berkas tugas, ganti nama repositori di GitHub tanpa mengubah kode.
@@ -124,6 +124,10 @@ Permintaan HTTP
 ---
 
 ## 4. ERD (Entity Relationship Diagram)
+
+![ERD BazarSlot](docs/erd.png)
+
+*Diagram PNG: [`docs/erd.png`](docs/erd.png) — sumber Mermaid di bawah.*
 
 Sembilan entitas berelasi (satu arah many-to-one / one-to-one):
 
@@ -259,6 +263,10 @@ erDiagram
 ---
 
 ## 5. Use Case Diagram
+
+![Use Case BazarSlot](docs/usecase.png)
+
+*Diagram PNG: [`docs/usecase.png`](docs/usecase.png) — sumber Mermaid di bawah.*
 
 ```mermaid
 flowchart LR
